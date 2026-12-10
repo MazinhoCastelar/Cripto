@@ -1,0 +1,38 @@
+name: Monitor cripto
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monitor-cripto
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Verificar cotações
+        run: python monitor_cripto.py --uma-vez
+        env:
+          CMC_API_KEY: ${{ secrets.CMC_API_KEY }}
+          WHATSAPP_WEBHOOK_URL: ${{ secrets.WHATSAPP_WEBHOOK_URL }}
+
+      - name: Salvar estado (cooldown)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add estado.json || true
+          git diff --cached --quiet || (git commit -m "atualiza estado" && git push)
