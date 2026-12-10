@@ -8,6 +8,10 @@ Variáveis de ambiente:
     WHATSAPP_WEBHOOK_URL   (opcional)    URL do webhook (n8n/Make/API HTTP).
                                          Se vazia, roda em modo simulação (print).
     WHATSAPP_WEBHOOK_TOKEN (opcional)    Token enviado como "Authorization: Bearer ..."
+    CALLMEBOT_PHONE        (opcional)    Seu número com DDI, sem "+" (ex.: 5513999999999)
+    CALLMEBOT_APIKEY       (opcional)    Chave recebida do CallMeBot (envio gratuito)
+                                         Se CALLMEBOT_* estiverem definidas, têm prioridade
+                                         sobre o webhook.
 
 Uso:
     python monitor_cripto.py --testar-envio   # só testa o envio de WhatsApp e sai
@@ -116,10 +120,28 @@ def enviar_whatsapp(mensagem):
 
     Retorna True se "enviou" (ou simulou) com sucesso, False se falhou.
     """
+    # --- Opção gratuita: CallMeBot (envia para o seu próprio WhatsApp) ---
+    telefone = os.environ.get("CALLMEBOT_PHONE", "").strip()
+    chave_cmb = os.environ.get("CALLMEBOT_APIKEY", "").strip()
+    if telefone and chave_cmb:
+        try:
+            resp = requests.get(
+                "https://api.callmebot.com/whatsapp.php",
+                params={"phone": telefone, "text": mensagem, "apikey": chave_cmb},
+                timeout=TIMEOUT_HTTP,
+            )
+            resp.raise_for_status()
+            log.info("WhatsApp enviado via CallMeBot (HTTP %s).", resp.status_code)
+            return True
+        except requests.RequestException as e:
+            log.error("Falha ao enviar WhatsApp via CallMeBot: %s", e)
+            return False
+
+    # --- Opção webhook (n8n/Make/API HTTP) ---
     url = os.environ.get("WHATSAPP_WEBHOOK_URL", "").strip()
 
     if not url:
-        print("\n[SIMULAÇÃO WHATSAPP] (WHATSAPP_WEBHOOK_URL não configurada)")
+        print("\n[SIMULAÇÃO WHATSAPP] (nenhum envio configurado)")
         print(mensagem)
         print("-" * 50)
         return True
